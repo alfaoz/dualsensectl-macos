@@ -1,88 +1,169 @@
-# DualSense Control
+# dualsensectl-macos
 
-Linux tool for controlling Sony PlayStation 5 DualSense controller.
+macOS port of [dualsensectl](https://github.com/nowrep/dualsensectl). control your dualsense from the command line.
 
-    Usage: dualsensectl [options] command [ARGS]
+## why this exists
 
-    Options:
-      -l                                       List available devices
-      -d DEVICE                                Specify which device to use
-      -w                                       Wait for shell command to complete (monitor only)
-      -h --help                                Show this help message
-      -v --version                             Show version
-    Commands:
-      power-off                                Turn off the controller (BT only)
-      battery                                  Get the controller battery level
-      info                                     Get the controller firmware info
-      lightbar STATE                           Enable (on) or disable (off) lightbar
-      lightbar RED GREEN BLUE [BRIGHTNESS]     Set lightbar color and brightness (0-255)
-      led-brightness NUMBER                    Set player and microphone LED dimming (0-2)
-      player-leds NUMBER [instant]             Set player LEDs (1-7) or disabled (0)
-      microphone STATE                         Enable (on) or disable (off) microphone
-      microphone-led STATE                     Enable (on), disable (off) or pulsate (pulse) microphone LED
-      microphone-mode STATE                    Toggle microphone usage to 'chat', 'asr' or 'both'
-      microphone-volume VOLUME                 Set microphone volume (0-255)
-      speaker STATE                            Toggle to 'internal' speaker, 'headphone' or 'both'
-      volume VOLUME                            Set audio volume (0-255) of internal speaker and headphone
-      attenuation RUMBLE TRIGGER               Set the attenuation (0-7) of rumble/haptic motors and trigger vibration
-      trigger TRIGGER off                      remove all effects
-      trigger TRIGGER feedback POSITION STRENGTH
-                                               set a resistance starting at position with a defined strength
-      trigger TRIGGER weapon START STOP STRENGTH
-                                               Emulate weapon like gun trigger
-      trigger TRIGGER bow START STOP STRENGTH SNAPFORCE
-                                               Emulate weapon like bow
-      trigger TRIGGER galloping START STOP FIRST_FOOT SECOND_FOOT FREQUENCY
-                                               Emulate a galloping
-      trigger TRIGGER machine START STOP STRENGTH_A STRENGTH_B FREQUENCY PERIOD
-                                               Switch vibration between to strength at a specified period
-      trigger TRIGGER vibration POSITION AMPLITUDE FREQUENCY
-                                               Vibrates motor arm around specified position
-      trigger TRIGGER feedback-raw STRENGTH[10]
-                                               set a resistance starting using array of strength
-      trigger TRIGGER vibration-raw AMPLITUDE[10] FREQUENCY
-                                               Vibrates motor arm at position and strength specified by an array of amplitude
-      trigger TRIGGER MODE [PARAMS]            set the trigger (left, right or both) mode with parameters (up to 9)
-      monitor [add COMMAND] [remove COMMAND]   Run shell command COMMAND on add/remove events
+dualsensectl is a great open-source cli tool for controlling the ps5 dualsense controller — adaptive triggers, lightbar, speaker, mic, haptics, battery, firmware info, the works. but it only runs on linux because it depends on libudev.
 
+turns out 95% of the code is platform-agnostic hid byte manipulation. the only linux-specific part was device monitoring. so this port replaces libudev with iokit/corefoundation, swaps the hidapi backend, and everything just works.
 
-`monitor` command sets `$DS_DEV` environment variable which can be used to identify the controller that triggered the event.
+the entire port is behind `#ifdef __APPLE__` — the linux code is untouched. this builds and runs on both platforms.
 
-AUR: [dualsensectl-git](https://aur.archlinux.org/packages/dualsensectl-git/)
+## what works
 
-### Dependencies
+tested on macOS sequoia (arm64) with a dualsense over both usb and bluetooth.
 
-* meson
-* libhidapi-hidraw
-* libudev
+| feature | bluetooth | usb |
+|---|---|---|
+| device listing | yes | yes |
+| battery | yes | yes |
+| firmware info | yes | yes |
+| lightbar | yes | yes |
+| player leds | yes | yes |
+| adaptive triggers (all modes) | yes | yes |
+| mic led | yes | yes |
+| speaker routing | — | yes |
+| volume | — | yes |
+| microphone on/off | — | yes |
+| monitor (plug/unplug) | yes | yes |
+| power-off | bt only | — |
+| firmware update | — | untested |
 
-### Building
+speaker/mic/volume require usb. this is a hardware limitation of the dualsense, not a software one.
 
-    meson setup build
-    cd build
-    ninja
-    ninja install
+## install
 
-### udev rules
+requires [homebrew](https://brew.sh).
 
-Also installed by Steam, so you may already have it configured. If not, create `/etc/udev/rules.d/70-dualsensectl.rules`:
+```bash
+brew install hidapi
+git clone https://github.com/alfaoz/dualsensectl-macos.git
+cd dualsensectl-macos
+make -f Makefile.macos
+make -f Makefile.macos install  # installs to /usr/local/bin
+```
 
-    # PS5 DualSense controller over USB hidraw
-    KERNEL=="hidraw*", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="0ce6", MODE="0660", TAG+="uaccess"
+to install to a different location:
 
-    # PS5 DualSense controller over bluetooth hidraw
-    KERNEL=="hidraw*", KERNELS=="*054C:0CE6*", MODE="0660", TAG+="uaccess"
+```bash
+make -f Makefile.macos PREFIX="$HOME/.local" install
+```
 
-    # PS5 DualSense Edge controller over USB hidraw
-    KERNEL=="hidraw*", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="0df2", MODE="0660", TAG+="uaccess"
+### building with meson (alternative)
 
-    # PS5 DualSense Edge controller over bluetooth hidraw
-    KERNEL=="hidraw*", KERNELS=="*054C:0DF2*", MODE="0660", TAG+="uaccess"
+```bash
+brew install hidapi meson
+meson setup build
+meson compile -C build
+```
 
-Use `sudo udevadm trigger` to refresh udev rules without rebooting
+## usage
 
-### Credit
+```
+dualsensectl [options] command [ARGS]
+```
 
-the following docs:
- - https://controllers.fandom.com/wiki/Sony_DualSense/Data_Structures
- - https://gist.github.com/Nielk1/6d54cc2c00d2201ccb8c2720ad7538db
+### options
+
+```
+-l                          list available devices
+-d SERIAL                   specify device by serial number (00:00:00:00:00:00)
+-w                          wait for shell command to complete (monitor only)
+-h --help                   show help
+-v --version                show version
+```
+
+### examples
+
+```bash
+# list connected controllers
+dualsensectl -l
+
+# battery level
+dualsensectl battery
+
+# lightbar to purple, half brightness
+dualsensectl lightbar 128 0 255 128
+
+# weapon trigger on right (resistance + click)
+dualsensectl trigger right weapon 3 6 8
+
+# bow trigger on left
+dualsensectl trigger left bow 2 5 8 4
+
+# vibration on both triggers
+dualsensectl trigger both vibration 3 5 8
+
+# reset triggers
+dualsensectl trigger both off
+
+# mic led pulsing
+dualsensectl microphone-led pulse
+
+# speaker to internal, volume 50%
+dualsensectl speaker internal
+dualsensectl volume 128
+
+# monitor for plug/unplug events
+dualsensectl monitor add 'echo "connected: $DS_DEV"' remove 'echo "disconnected: $DS_DEV"'
+
+# firmware info
+dualsensectl info
+```
+
+### all commands
+
+```
+power-off                                turn off controller (bt only)
+battery                                  get battery level
+info                                     get firmware info
+lightbar STATE                           enable (on) or disable (off)
+lightbar RED GREEN BLUE [BRIGHTNESS]     set color (0-255)
+led-brightness NUMBER                    led dimming (0-2)
+player-leds NUMBER [instant]             player leds (0-7)
+microphone STATE                         mic on/off
+microphone-led STATE                     mic led on/off/pulse
+microphone-mode STATE                    mic mode: chat/asr/both
+microphone-volume VOLUME                 mic volume (0-255)
+speaker STATE                            internal/headphone/both
+volume VOLUME                            audio volume (0-255)
+attenuation RUMBLE TRIGGER               motor attenuation (0-7)
+trigger TRIGGER off                      disable trigger effect
+trigger TRIGGER feedback POS STRENGTH    resistance at position
+trigger TRIGGER weapon START STOP STR    gun trigger feel
+trigger TRIGGER bow START STOP STR SNAP  bow draw feel
+trigger TRIGGER galloping ...            galloping effect
+trigger TRIGGER machine ...              alternating vibration
+trigger TRIGGER vibration POS AMP FREQ   vibration at position
+monitor [add CMD] [remove CMD]           run commands on connect/disconnect
+update FILE                              update firmware
+```
+
+## how the port works
+
+the original dualsensectl communicates with the controller entirely through hidapi, which is already cross-platform. all the dualsense protocol logic — trigger effects, led control, audio routing, battery parsing — is pure byte-level hid report manipulation. none of it cares what os you're on.
+
+the only linux-specific code was the `monitor` command, which used libudev to watch for device plug/unplug events. the port replaces this with iokit's `IOHIDManager`, which provides equivalent device matching and callback-based hotplug notifications through a `CFRunLoop`.
+
+other changes:
+- `hidapi-hidraw` (linux) → `hidapi` (iokit backend on macos)
+- `<threads.h>` `thrd_sleep` → `nanosleep` (macos compatibility)
+- silenced a harmless serial number warning on usb (macos iokit doesn't always expose it)
+- added `Makefile.macos` as a simple one-command build alternative to meson
+
+total diff: ~165 lines added, ~14 removed. all behind `#ifdef __APPLE__`.
+
+## vs dualsensem
+
+[dualsensem](https://apps.apple.com/us/app/dualsensem/id1598693570?mt=12) is a $3.99 mac app that does similar things with a gui. this is the free, open-source, cli alternative. use whichever you prefer.
+
+## credit
+
+- [nowrep/dualsensectl](https://github.com/nowrep/dualsensectl) — the original linux tool this is ported from
+- [nondebug/dualsense](https://github.com/nondebug/dualsense) — dualsense hid protocol documentation
+- [controllers.fandom.com](https://controllers.fandom.com/wiki/Sony_DualSense/Data_Structures) — data structure reference
+
+## license
+
+gnu gplv3
