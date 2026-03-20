@@ -4,7 +4,7 @@ macOS port of [dualsensectl](https://github.com/nowrep/dualsensectl). control yo
 
 ## why this exists
 
-dualsensectl is a great open-source cli tool for controlling the ps5 dualsense controller — adaptive triggers, lightbar, speaker, mic, haptics, battery, firmware info, the works. but it only runs on linux because it depends on libudev.
+dualsensectl is a great open-source cli tool for controlling the ps5 dualsense controller it features adaptive triggers, lightbar, speaker, mic, haptics, battery, firmware info, the works. but it only runs on linux because it depends on libudev.
 
 turns out 95% of the code is platform-agnostic hid byte manipulation. the only linux-specific part was device monitoring. so this port replaces libudev with iokit/corefoundation, swaps the hidapi backend, and everything just works.
 
@@ -142,7 +142,7 @@ update FILE                              update firmware
 
 ## how the port works
 
-the original dualsensectl communicates with the controller entirely through hidapi, which is already cross-platform. all the dualsense protocol logic — trigger effects, led control, audio routing, battery parsing — is pure byte-level hid report manipulation. none of it cares what os you're on.
+the original dualsensectl communicates with the controller entirely through hidapi, which is already cross-platform.
 
 the only linux-specific code was the `monitor` command, which used libudev to watch for device plug/unplug events. the port replaces this with iokit's `IOHIDManager`, which provides equivalent device matching and callback-based hotplug notifications through a `CFRunLoop`.
 
@@ -151,8 +151,6 @@ other changes:
 - `<threads.h>` `thrd_sleep` → `nanosleep` (macos compatibility)
 - silenced a harmless serial number warning on usb (macos iokit doesn't always expose it)
 - added `Makefile.macos` as a simple one-command build alternative to meson
-
-total diff: ~165 lines added, ~14 removed. all behind `#ifdef __APPLE__`.
 
 ## vs dualsensem
 
@@ -163,6 +161,10 @@ total diff: ~165 lines added, ~14 removed. all behind `#ifdef __APPLE__`.
 - [nowrep/dualsensectl](https://github.com/nowrep/dualsensectl) — the original linux tool this is ported from
 - [nondebug/dualsense](https://github.com/nondebug/dualsense) — dualsense hid protocol documentation
 - [controllers.fandom.com](https://controllers.fandom.com/wiki/Sony_DualSense/Data_Structures) — data structure reference
+
+## future
+
+gui is on the works, but will be released as a seperate project, it'll also be free and open source.
 
 ## license
 
